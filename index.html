@@ -120,6 +120,7 @@
   <section class="panel opts">
     <label><input type="checkbox" id="geoid"> Odečíst výšku geoidu (cca 45 m v ČR)</label>
     <label><input type="checkbox" id="wake" checked> Nezhasínat displej</label>
+    <p class="note" id="offlineState">Offline režim: zjišťuji…</p>
     <p class="note">Prohlížeč může vracet výšku nad elipsoidem WGS84 (běžné na Androidu), která je v ČR asi o 44–47 m vyšší než nadmořská výška. Pokud ti výška vychází zhruba o 45 m víc, než ukazuje mapa, zapni odečet. GPS výška je obecně méně přesná než poloha, často ±10–20 m.</p>
   </section>
 </main>
@@ -162,6 +163,7 @@
     track = L.polyline([], { color: '#d1451b', weight: 3, opacity: 0.8 }).addTo(map);
     map.on('dragstart', () => setFollow(false));
     $('mapEmpty').hidden = true;
+    netState();
   }
   function setFollow(v) { follow = v; $('follow').setAttribute('aria-pressed', String(v)); if (v && lastFix && map) map.panTo([lastFix.coords.latitude, lastFix.coords.longitude]); }
   function updateMap(c) {
@@ -281,6 +283,26 @@
     setTimeout(() => $('copy').textContent = 'Kopírovat souřadnice', 2000);
   });
   try { $('geoid').checked = localStorage.getItem('geoid') === '1'; } catch (_) {}
+
+  // --- Offline režim ---
+  function netState() {
+    const off = !navigator.onLine;
+    if (off) { $('mapEmpty').textContent = 'Bez internetu: mapový podklad není k dispozici'; $('mapEmpty').hidden = false; }
+    else if (map) { $('mapEmpty').hidden = true; }
+    else { $('mapEmpty').textContent = 'Mapa se zobrazí po prvním fixu'; }
+  }
+  window.addEventListener('online', netState);
+  window.addEventListener('offline', netState);
+  netState();
+
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then(() => { $('offlineState').textContent = 'Offline režim: připraveno. Stránka se otevře i bez internetu (mapa ne).'; })
+      .catch(() => { $('offlineState').textContent = 'Offline režim: nepodařilo se zapnout. Stránka bez internetu nepůjde otevřít.'; });
+  } else {
+    $('offlineState').textContent = 'Offline režim: tento prohlížeč ho nepodporuje.';
+  }
 })();
 </script>
 </body>
