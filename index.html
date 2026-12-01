@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1a14">
 <title>GPS Poloha</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Inter:wght@400;600&display=swap">
 <style>
@@ -20,6 +22,7 @@
       --accent: #4fd18b; --line: #26382d; --warn: #f0a050; --bad: #ff7a70; color-scheme: dark; }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; }
   body {
     background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px;
@@ -53,6 +56,13 @@
   .opts label { display: flex; gap: 8px; align-items: center; }
   .note { font-size: .8rem; color: var(--muted); line-height: 1.45; }
   .err-box { color: var(--bad); font-size: .9rem; }
+  .map-panel { padding: 0; overflow: hidden; position: relative; }
+  #map { height: 300px; width: 100%; background: var(--line); }
+  .map-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: .9rem; z-index: 500; pointer-events: none; }
+  .map-btns { position: absolute; right: 10px; bottom: 10px; z-index: 1000; display: flex; gap: 6px; }
+  .map-btns button { padding: 8px 10px; font-size: .8rem; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  .map-btns button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  .leaflet-container { font-family: var(--sans); }
   @media (max-width: 380px) { .row { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -68,6 +78,15 @@
     <div class="coord" id="lat">N --° --.---'</div>
     <div class="coord" id="lon">E ---° --.---'</div>
     <div class="sub" id="dec">—</div>
+  </section>
+
+  <section class="panel map-panel">
+    <div id="map" role="img" aria-label="Mapa s aktuální polohou"></div>
+    <div class="map-empty" id="mapEmpty">Mapa se zobrazí po prvním fixu</div>
+    <div class="map-btns">
+      <button type="button" id="follow" aria-pressed="true">Sledovat</button>
+      <button type="button" id="clearTrack">Smazat stopu</button>
+    </div>
   </section>
 
   <div class="row">
@@ -129,6 +148,34 @@
     return 2 * R * Math.asin(Math.sqrt(h));
   }
 
+  // --- Mapa (Leaflet + OpenStreetMap) ---
+  let map = null, marker = null, accCircle = null, track = null, follow = true;
+  function initMap(lat, lon) {
+    if (map || typeof L === 'undefined') return;
+    map = L.map('map', { zoomControl: true }).setView([lat, lon], 17);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+    accCircle = L.circle([lat, lon], { radius: 10, color: '#1f7a4d', weight: 1, fillOpacity: 0.15 }).addTo(map);
+    marker = L.circleMarker([lat, lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#1f7a4d', fillOpacity: 1 }).addTo(map);
+    track = L.polyline([], { color: '#d1451b', weight: 3, opacity: 0.8 }).addTo(map);
+    map.on('dragstart', () => setFollow(false));
+    $('mapEmpty').hidden = true;
+  }
+  function setFollow(v) { follow = v; $('follow').setAttribute('aria-pressed', String(v)); if (v && lastFix && map) map.panTo([lastFix.coords.latitude, lastFix.coords.longitude]); }
+  function updateMap(c) {
+    if (typeof L === 'undefined') { $('mapEmpty').textContent = 'Mapu se nepodařilo načíst (bez internetu?)'; return; }
+    initMap(c.latitude, c.longitude);
+    const ll = [c.latitude, c.longitude];
+    marker.setLatLng(ll);
+    accCircle.setLatLng(ll).setRadius(c.accuracy);
+    if (c.accuracy <= 50) track.addLatLng(ll);
+    if (follow) map.panTo(ll, { animate: true });
+  }
+  $('follow').addEventListener('click', () => setFollow(!follow));
+  $('clearTrack').addEventListener('click', () => track && track.setLatLngs([]));
+
   function setStatus(kind, text) {
     $('dot').className = 'dot ' + kind;
     $('statusText').textContent = text;
@@ -176,6 +223,7 @@
     $('speedSrc').textContent = src || ' ';
 
     lastFix = pos;
+    updateMap(c);
     $('err').hidden = true;
     setStatus(c.accuracy <= 30 ? 'ok' : 'wait', c.accuracy <= 30 ? 'Fix OK' : 'Zpřesňuji…');
     render();
