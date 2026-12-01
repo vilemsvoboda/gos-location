@@ -182,8 +182,11 @@
   }
 
   function onErr(e) {
+    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const msgs = {
-      1: 'Přístup k poloze je zakázaný. Povol ho v nastavení prohlížeče pro tuto stránku.',
+      1: isIOS
+        ? 'iPhone polohu odmítl. Zkontroluj: 1) Nastavení → Soukromí a zabezpečení → Polohové služby → zapnuto, dole „Weby v Safari“ → „Při používání“ a zapnout „Přesná poloha“. 2) Nastavení → Aplikace → Safari → Poloha → „Zeptat se“ nebo „Povolit“. 3) V Safari ikona vlevo v adresním řádku → Nastavení webu → Poloha → Povolit. Pak stránku obnov.'
+        : 'Přístup k poloze je zakázaný. Povol ho v nastavení prohlížeče pro tuto stránku.',
       2: 'Poloha není dostupná. Zkontroluj, že máš zapnutou polohu/GPS v telefonu.',
       3: 'Vypršel čas pro získání polohy. Zkus to venku s výhledem na oblohu.'
     };
